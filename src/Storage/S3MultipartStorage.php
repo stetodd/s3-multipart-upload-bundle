@@ -68,6 +68,19 @@ class S3MultipartStorage implements MultipartStorageInterface
                 'Parts' => $parts,
             ],
         ]);
+
+        // CompleteMultipartUpload can return before S3 has finished assembling the
+        // parts into a retrievable object. Consumers of MultipartUploadCompleted read
+        // the object immediately (mime/size/hash/moderation), so block until the object
+        // is actually retrievable rather than letting those readers race finalisation.
+        $this->client->waitUntil('ObjectExists', [
+            'Bucket' => $this->bucket,
+            'Key' => $key,
+            '@waiter' => [
+                'delay' => 1,
+                'maxAttempts' => 15,
+            ],
+        ]);
     }
 
     public function abortMultipartUpload(string $uploadId, string $key): void
